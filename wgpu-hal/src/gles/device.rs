@@ -176,6 +176,38 @@ impl super::Device {
         }
     }
 
+    /// Wrap an externally-owned `WebGLFramebuffer` as a render target.
+    ///
+    /// Spike patch (lapster T3a): wgpu-hal 30.0.1 already has
+    /// `TextureInner::ExternalFramebuffer` and binds it directly in the render
+    /// pass, but no public constructor existed. This exposes the existing seam
+    /// so a caller can render into `XRWebGLLayer.framebuffer` without a copy.
+    ///
+    /// The framebuffer is *not* owned by wgpu: it is never deleted, and
+    /// `destroy_texture` is a no-op for this variant.
+    ///
+    /// # Safety
+    ///
+    /// - `framebuffer` must belong to the `WebGL2RenderingContext` backing this device.
+    /// - Its color attachment must match `desc` (size/format/sample count).
+    /// - The caller must keep it alive while wgpu may use it.
+    #[cfg(webgl)]
+    pub unsafe fn texture_from_raw_framebuffer(
+        &self,
+        framebuffer: web_sys::WebGlFramebuffer,
+        desc: &crate::TextureDescriptor,
+    ) -> super::Texture {
+        super::Texture {
+            inner: super::TextureInner::ExternalFramebuffer { inner: framebuffer },
+            drop_guard: None,
+            mip_level_count: desc.mip_level_count,
+            array_layer_count: desc.array_layer_count(),
+            format: desc.format,
+            format_desc: self.shared.describe_texture_format(desc.format),
+            copy_size: desc.copy_extent(),
+        }
+    }
+
     /// # Safety
     ///
     /// - `name` must be a non-zero GL buffer name created respecting `desc`.
